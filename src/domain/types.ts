@@ -143,4 +143,16 @@ export interface AppData {
   payslips?: Payslip[]
   /** Lembretes e notificações no telemóvel. */
   reminders?: ReminderSettings
+  /** Horários de outras pessoas (ex.: a esposa), só para ver ao lado do nosso. */
+  people?: Person[]
+}
+
+/** Outra pessoa da família, com o seu próprio horário (não entra no Google nem no vencimento). */
+export interface Person {
+  id: string
+  name: string
+  /** Número mecanográfico no SISQUAL do serviço dela. */
+  employeeNumber?: string
+  shiftTypes: ShiftType[]
+  shiftDays: ShiftDay[]
 }

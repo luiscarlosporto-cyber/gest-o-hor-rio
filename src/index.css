@@ -551,3 +551,12 @@ kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); bord
   .retro-table { font-size: 13px; }
   .retro-table th, .retro-table td { padding-left: 4px; padding-right: 4px; }
 }
+
+/* Horário da família: turno da outra pessoa e folgas em comum */
+.person { border-top: 1px solid var(--line-soft); padding-top: 12px; margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.person .btn-sm { align-self: flex-start; }
+.badge.is-common { outline: 2px solid #E0457B; outline-offset: 1px; }
+.chip-person { opacity: 0.85; font-size: 11px; align-self: flex-end; border: 1px dashed currentColor; }
+.month-cell.is-together { background: color-mix(in srgb, #E0457B 9%, transparent); }
+.together { font-size: 10px; color: #C2185B; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-color-scheme: dark) { .together { color: #F48FB1; } }

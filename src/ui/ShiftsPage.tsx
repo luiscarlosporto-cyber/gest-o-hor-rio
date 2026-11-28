@@ -4,6 +4,7 @@ import { addMonths, daysInMonth, formatMonthYear, monthGrid, toDateKey, weekdayS
 import { mergeShiftDays, parseRosterLine, shiftErrors, shiftLabel, summarizeMonth, findType, type RosterParseResult } from '../domain/shifts'
 import type { AppData, ShiftDay, ShiftType } from '../domain/types'
 import { ShiftSwap } from './ShiftSwap'
+import { PeopleCard } from './PeopleCard'
 import { SisqualImport } from './SisqualImport'
 
 interface Props {
@@ -226,6 +227,8 @@ export function ShiftsPage({ data, cursor, setCursor, update }: Props) {
         </div>
       </section>
 
+      <PeopleCard data={data} cursor={cursor} update={update} setCursor={setCursor} />
+
       <ShiftTypesEditor types={data.shiftTypes} onChange={(shiftTypes) => update((d) => ({ ...d, shiftTypes }))} />
     </div>
   )
@@ -241,7 +244,7 @@ function ShiftBadge({ day, types }: { day: ShiftDay; types: ShiftType[] }) {
   )
 }
 
-function ShiftTypesEditor({ types, onChange }: { types: ShiftType[]; onChange: (t: ShiftType[]) => void }) {
+export function ShiftTypesEditor({ types, onChange }: { types: ShiftType[]; onChange: (t: ShiftType[]) => void }) {
   const [draft, setDraft] = useState<ShiftType>({ code: '', label: '', color: '#B4C7E7', work: true, start: '', end: '' })
   const set = (i: number, patch: Partial<ShiftType>) => onChange(types.map((t, j) => (j === i ? { ...t, ...patch } : t)))
   const add = () => {

@@ -4,7 +4,7 @@ import { formatMonthYear } from '../domain/dates'
 import { defaultPaySettings } from '../domain/payroll'
 import { shiftErrors } from '../domain/shifts'
 import { applyRoster, rosterChanges, type SisqualRoster } from '../domain/sisqual'
-import type { AppData } from '../domain/types'
+import type { AppData, ShiftDay, ShiftType } from '../domain/types'
 
 interface Props {
   data: AppData
@@ -12,21 +12,45 @@ interface Props {
   onApplied: (month: Date) => void
 }
 
+/** Importação para o próprio utilizador (número guardado nas definições do vencimento). */
 export function SisqualImport({ data, update, onApplied }: Props) {
+  return (
+    <SisqualImportFor
+      employee={data.pay?.employeeNumber ?? ''}
+      setEmployee={(employeeNumber) => update((d) => ({ ...d, pay: { ...(d.pay ?? defaultPaySettings()), employeeNumber: employeeNumber.trim() || undefined } }))}
+      shiftDays={data.shiftDays}
+      shiftTypes={data.shiftTypes}
+      apply={(roster) => update((d) => applyRoster(d, roster))}
+      onApplied={onApplied}
+    />
+  )
+}
+
+interface ForProps {
+  employee: string
+  setEmployee: (n: string) => void
+  shiftDays: ShiftDay[]
+  shiftTypes: ShiftType[]
+  apply: (roster: SisqualRoster) => void
+  onApplied?: (month: Date) => void
+  /** Título e texto (ex.: "Horário da Ilda"). */
+  title?: string
+}
+
+/** Lê o PDF do SISQUAL e grava o mês de quem tiver este número mecanográfico. */
+export function SisqualImportFor({ employee, setEmployee, shiftDays, shiftTypes, apply, onApplied, title }: ForProps) {
+  const data = { shiftDays, shiftTypes }
   const file = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [roster, setRoster] = useState<SisqualRoster | null>(null)
-  const employee = data.pay?.employeeNumber ?? ''
-
-  const setEmployee = (employeeNumber: string) => update((d) => ({ ...d, pay: { ...(d.pay ?? defaultPaySettings()), employeeNumber: employeeNumber.trim() || undefined } }))
 
   const numberInput = useRef<HTMLInputElement>(null)
 
   const read = async (f: File) => {
     setError(null)
     setRoster(null)
-    if (!employee) return setError('Escreve primeiro o teu número mecanográfico.')
+    if (!employee) return setError('Escreve primeiro o número mecanográfico.')
     setBusy(true)
     try {
       const { readSisqualPdf } = await import('../data/pdfRoster')
@@ -48,12 +72,12 @@ export function SisqualImport({ data, update, onApplied }: Props) {
 
   return (
     <div className="sisqual">
-      <h3>Horário do SISQUAL (PDF)</h3>
-      <p className="small muted">Inicial ou final. O PDF é lido só neste aparelho: a app guarda apenas os teus turnos. Os turnos a verde ficam marcados como extra.</p>
+      <h3>{title ?? 'Horário do SISQUAL (PDF)'}</h3>
+      <p className="small muted">Inicial ou final. O PDF é lido só neste aparelho: a app guarda apenas os turnos. Os turnos a verde ficam marcados como extra.</p>
       <div className="sisqual-row">
         <label className="field">
           <span>N.º mecanográfico</span>
-          <input ref={numberInput} value={employee} onChange={(e) => setEmployee(e.target.value)} inputMode="numeric" placeholder="escreve o teu número" aria-invalid={Boolean(error && !employee)} />
+          <input ref={numberInput} value={employee} onChange={(e) => setEmployee(e.target.value)} inputMode="numeric" placeholder="número mecanográfico" aria-invalid={Boolean(error && !employee)} />
         </label>
         <input ref={file} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
         <button
@@ -62,7 +86,7 @@ export function SisqualImport({ data, update, onApplied }: Props) {
           onClick={() => {
             if (employee) return file.current?.click()
             // Sem número não se sabe qual é a tua linha no PDF: diz porquê em vez de deixar o botão apagado.
-            setError('Escreve primeiro o teu número mecanográfico (fica guardado para os próximos meses).')
+            setError('Escreve primeiro o número mecanográfico (fica guardado para os próximos meses).')
             numberInput.current?.focus()
           }}
         >
@@ -109,8 +133,8 @@ export function SisqualImport({ data, update, onApplied }: Props) {
             <button
               className="btn btn-primary"
               onClick={() => {
-                update((d) => applyRoster(d, roster))
-                onApplied(new Date(roster.year, roster.month, 1))
+                apply(roster)
+                onApplied?.(new Date(roster.year, roster.month, 1))
                 setRoster(null)
               }}
             >
