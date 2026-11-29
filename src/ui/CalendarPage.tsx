@@ -267,6 +267,7 @@ export function CalendarPage({ data, update, cursor, setCursor, view, setView }:
           ) : (
             <TimeGrid
               days={days}
+              data={data}
               occurrences={visible}
               conflictKeys={conflictKeys}
               onSlot={(start) => setEditor({ start })}
