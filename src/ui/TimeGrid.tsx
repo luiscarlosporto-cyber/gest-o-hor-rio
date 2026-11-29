@@ -1,7 +1,8 @@
 import { chipStyle } from '../domain/shiftFamily'
 import { useEffect, useMemo, useRef } from 'react'
 import { addDays, formatRange, isSameDay, minutesBetween, startOfDay, toDateKey, weekdayShort } from '../domain/dates'
-import type { Occurrence } from '../domain/types'
+import { commonFreeDays, peopleOn } from '../domain/people'
+import type { AppData, Occurrence } from '../domain/types'
 
 const HOUR = 48 // px por hora
 
@@ -12,6 +13,8 @@ interface Props {
   onSlot: (start: Date) => void
   onOpen: (o: Occurrence) => void
   onDayClick?: (d: Date) => void
+  /** Para mostrar o turno das outras pessoas da família. */
+  data?: Pick<AppData, 'shiftDays' | 'shiftTypes' | 'people'>
 }
 
 interface Placed {
@@ -65,7 +68,7 @@ function layoutDay(day: Date, occs: Occurrence[]): Placed[] {
   return placed
 }
 
-export function TimeGrid({ days, occurrences, conflictKeys, onSlot, onOpen, onDayClick }: Props) {
+export function TimeGrid({ days, occurrences, conflictKeys, onSlot, onOpen, onDayClick, data }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const today = new Date()
 
@@ -84,6 +87,10 @@ export function TimeGrid({ days, occurrences, conflictKeys, onSlot, onOpen, onDa
   )
   const timedByDay = useMemo(() => days.map((d) => layoutDay(d, occurrences)), [days, occurrences])
   const hasAllDay = allDayByDay.some((l) => l.length > 0)
+  const keys = days.map(toDateKey)
+  const family = keys.map((k) => peopleOn(data?.people, k))
+  const together = new Set((data?.people ?? []).flatMap((p) => [...commonFreeDays(data!, p, keys)]))
+  const hasFamily = family.some((l) => l.length > 0)
 
   const nowTop = ((today.getHours() * 60 + today.getMinutes()) / 60) * HOUR
 
@@ -120,6 +127,21 @@ export function TimeGrid({ days, occurrences, conflictKeys, onSlot, onOpen, onDa
                   {o.title}
                 </button>
               ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {hasFamily && (
+        <div className="tg-allday tg-family">
+          <div className="tg-gutter tg-allday-label">fam.</div>
+          {family.map((list, i) => (
+            <div key={keys[i]} className={`tg-allday-cell${together.has(keys[i]) ? ' is-together' : ''}`}>
+              {list.map((l) => (
+                <span key={l.person.id} className="chip chip-shift chip-person" style={chipStyle(l.color)} title={l.text}>
+                  {l.text}
+                </span>
+              ))}
+              {together.has(keys[i]) && <span className="together">♥ folga dos dois</span>}
             </div>
           ))}
         </div>

@@ -562,3 +562,6 @@ kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); bord
 @media (prefers-color-scheme: dark) { .together { color: #F48FB1; } }
 .pdf-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .pdf-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tg-family .tg-allday-cell { display: flex; flex-direction: column; gap: 2px; }
+.tg-family .tg-allday-cell.is-together { background: color-mix(in srgb, #E0457B 9%, transparent); }
+.tg-family .chip-person { align-self: stretch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

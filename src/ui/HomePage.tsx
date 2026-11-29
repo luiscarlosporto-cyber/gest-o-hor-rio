@@ -1,3 +1,4 @@
+import { nextCommonFreeDay, peopleOn } from '../domain/people'
 import { useEffect, useMemo, useState } from 'react'
 import { formatLongDate, monthName, parseLocal, timeOf, toDateKey, weekdayShort } from '../domain/dates'
 import { projectSalary } from '../domain/payroll'
@@ -106,6 +107,21 @@ export function HomePage({ data, update, now: fixedNow, go }: Props) {
                 <dd>{fmtHours(o.restMinutes)}</dd>
               </div>
             )}
+            {peopleOn(data.people, toDateKey(now)).map((l) => (
+              <div key={l.person.id}>
+                <dt>{l.person.name.split(/\s+/)[0]} hoje</dt>
+                <dd>{l.text.replace(/^[^:]+:\s*/, '')}</dd>
+              </div>
+            ))}
+            {(data.people ?? []).map((p) => {
+              const k = nextCommonFreeDay(data, p, toDateKey(now))
+              return k ? (
+                <div key={`${p.id}-free`}>
+                  <dt>Folga dos dois</dt>
+                  <dd>{relDay(parseLocal(k), now)}</dd>
+                </div>
+              ) : null
+            })}
             {o.nextDayOff && (
               <div>
                 <dt>Próxima folga</dt>
