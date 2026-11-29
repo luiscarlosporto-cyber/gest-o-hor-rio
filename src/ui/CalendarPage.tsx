@@ -259,6 +259,7 @@ export function CalendarPage({ data, update, cursor, setCursor, view, setView }:
             <MonthView
               cursor={cursor}
               occurrences={visible}
+              data={data}
               conflictKeys={conflictKeys}
               onDay={(d) => (setCursor(d), setView('day'))}
               onOpen={open}

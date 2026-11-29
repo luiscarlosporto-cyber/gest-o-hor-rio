@@ -3,7 +3,7 @@ import { DEFAULT_SHIFT_TYPES } from '../domain/shifts'
 import type { Task } from '../domain/tasks'
 import type { Payslip } from '../domain/payslip'
 import type { ReminderSettings } from '../domain/reminders'
-import type { AppData, CalendarEvent, PaySettings, ShiftDay, ShiftType } from '../domain/types'
+import type { AppData, CalendarEvent, PaySettings, Person, ShiftDay, ShiftType } from '../domain/types'
 import type { DataStore } from './store'
 
 interface EventRow {
@@ -131,7 +131,7 @@ const eventKey = (e: CalendarEvent) =>
   JSON.stringify([e.title, e.start, e.end, e.allDay, e.category, e.location, e.notes, e.rrule, e.exdates, e.recurringEventId, e.originalDate, e.transparent])
 
 type ShiftDayRow = { day: string; code: string; extra?: boolean }
-type ProfileRow = { pay_settings?: PaySettings | null; reminder_settings?: ReminderSettings | null }
+type ProfileRow = { pay_settings?: PaySettings | null; reminder_settings?: ReminderSettings | null; people?: Person[] | null }
 type PayslipRow = { year: number; month: number; data: Payslip }
 
 /** Linhas das tabelas (como vêm do Supabase ou de uma cópia de segurança diária) → dados da app. */
@@ -165,6 +165,7 @@ export function rowsToAppData(r: DataRows): AppData {
     pay: r.profile?.pay_settings ?? undefined,
     reminders: r.profile?.reminder_settings ?? undefined,
     payslips: (r.payslips ?? []).map((p) => ({ ...p.data, year: p.year, month: p.month })),
+    ...(r.profile?.people?.length ? { people: r.profile.people } : {}),
   }
 }
 
@@ -192,7 +193,7 @@ export class SupabaseStore implements DataStore {
       this.db.from('shift_days').select('day, code, extra').is('deleted_at', null),
       this.db.from('shift_types').select('*').order('sort_order'),
       this.db.from('tasks').select('*'),
-      this.db.from('profiles').select('pay_settings, reminder_settings').eq('id', this.userId).maybeSingle(),
+      this.db.from('profiles').select('pay_settings, reminder_settings, people').eq('id', this.userId).maybeSingle(),
       this.db.from('payslips').select('year, month, data').order('year').order('month'),
     ])
     for (const r of [ev, sd, st, tk, pr, ps]) if (r.error) throw new Error(r.error.message)
@@ -266,6 +267,9 @@ export class SupabaseStore implements DataStore {
     }
 
     // Lembretes (perfil)
+    if (JSON.stringify(prev.people ?? []) !== JSON.stringify(next.people ?? [])) {
+      await check(this.db.from('profiles').update({ people: next.people?.length ? next.people : null }).eq('id', uid))
+    }
     if (JSON.stringify(prev.reminders) !== JSON.stringify(next.reminders)) {
       await check(this.db.from('profiles').update({ reminder_settings: next.reminders ?? null }).eq('id', uid))
     }
