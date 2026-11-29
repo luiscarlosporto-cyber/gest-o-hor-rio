@@ -5,6 +5,7 @@ import { mergeShiftDays, parseRosterLine, shiftErrors, shiftLabel, summarizeMont
 import type { AppData, ShiftDay, ShiftType } from '../domain/types'
 import { ShiftSwap } from './ShiftSwap'
 import { PeopleCard } from './PeopleCard'
+import { RosterPdfsCard } from './RosterPdfsCard'
 import { SisqualImport } from './SisqualImport'
 
 interface Props {
@@ -226,6 +227,8 @@ export function ShiftsPage({ data, cursor, setCursor, update }: Props) {
           })}
         </div>
       </section>
+
+      <RosterPdfsCard people={data.people ?? []} />
 
       <PeopleCard data={data} cursor={cursor} update={update} setCursor={setCursor} />
 

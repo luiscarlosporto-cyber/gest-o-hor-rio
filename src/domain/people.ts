@@ -2,7 +2,7 @@
 import { findType, NIGHT_EXIT_CODE } from './shifts'
 import type { AppData, DateKey, Person, ShiftDay, ShiftType } from './types'
 
-export function newPerson(name: string, base: ShiftType[], id = crypto.randomUUID()): Person {
+export function newPerson(name: string, base: ShiftType[], id: string = crypto.randomUUID()): Person {
   return { id, name: name.trim(), shiftTypes: base.map((t) => ({ ...t })), shiftDays: [] }
 }
 
