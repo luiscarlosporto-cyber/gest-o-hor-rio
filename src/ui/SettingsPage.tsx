@@ -3,7 +3,7 @@ import { exportJson, importJson, type DataStore } from '../data/store'
 import { signInWithGoogle, supabase } from '../data/supabase'
 import { CATEGORIES_ENF, defaultPaySettings, hourlyRate, monthlyBase, positionsFor, TRU_2026 } from '../domain/payroll'
 import type { AppData, PaySettings } from '../domain/types'
-import type { useCloud } from '../state/useCloud'
+import { needsReconnect, type useCloud } from '../state/useCloud'
 import { PrivacyCard } from './PrivacyCard'
 import { RemindersCard } from './RemindersCard'
 
@@ -95,9 +95,10 @@ export function SettingsPage({ data, store, theme, setTheme, update, cloud }: Pr
   )
 }
 
-function GoogleCard({ cloud }: { cloud: ReturnType<typeof useCloud> }) {
+export function GoogleCard({ cloud }: { cloud: ReturnType<typeof useCloud> }) {
   const [confirmOff, setConfirmOff] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const expired = needsReconnect(cloud.google)
   const last = cloud.google?.last_synced_at ? new Date(cloud.google.last_synced_at) : null
   return (
     <section className="card">
@@ -121,15 +122,20 @@ function GoogleCard({ cloud }: { cloud: ReturnType<typeof useCloud> }) {
           </p>
           {cloud.google ? (
             <p className="muted">
-              Calendário principal ligado{last ? `, última sincronização às ${last.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} de ${last.toLocaleDateString('pt-PT')}` : ''}.
+              {expired ? 'Sincronização parada' : 'Calendário principal ligado'}{last ? `, última sincronização às ${last.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} de ${last.toLocaleDateString('pt-PT')}` : ''}.
             </p>
           ) : (
             <p className="muted">O Google Calendar não está ligado. Sai e volta a entrar com o Google para dar autorização ao calendário.</p>
           )}
           {cloud.google?.last_error && <div className="error">{cloud.google.last_error}</div>}
-          {cloud.syncMessage && <p className="muted">{cloud.syncMessage}</p>}
+          {cloud.syncMessage && cloud.syncMessage !== cloud.google?.last_error && <p className="muted">{cloud.syncMessage}</p>}
           <div className="row-actions">
-            {cloud.google && (
+            {expired && (
+              <button className="btn btn-primary" onClick={() => cloud.reconnectGoogle().catch((e) => setErr(String(e)))}>
+                Voltar a ligar o Google
+              </button>
+            )}
+            {cloud.google && !expired && (
               <button className="btn" onClick={() => cloud.syncNow()} disabled={cloud.sync === 'syncing'}>
                 {cloud.sync === 'syncing' ? 'A sincronizar…' : 'Sincronizar agora'}
               </button>
