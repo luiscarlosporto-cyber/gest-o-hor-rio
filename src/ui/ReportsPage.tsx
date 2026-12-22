@@ -307,7 +307,7 @@ export function ReportsPage({ data, cursor, setCursor, update }: Props) {
                     <td>
                       {d.code ?? '–'}
                       {d.label && <span className="muted"> · {d.label}</span>}
-                      {d.extra && <span className="extra-pill">extra</span>}
+                      {d.extra && <span className="extra-pill">{d.extraPart === 'M' ? 'extra manhã' : d.extraPart === 'T' ? 'extra tarde' : 'extra'}</span>}
                     </td>
                     <td className="num">{d.workMinutes ? fmtHours(d.workMinutes) : ''}</td>
                     <td className="num">{d.events || ''}</td>

@@ -37,6 +37,30 @@ describe('horas com acréscimo como no talão', () => {
     expect(p.weekendNight).toBe(9)
     expect(p.weekendDay).toBe(2)
   })
+  it('extra só na manhã de um MT2: a manhã conta como suplementar e a tarde como horário normal', () => {
+    const data = {
+      ...emptyData(),
+      shiftDays: [{ date: '2026-12-11', code: 'MT2', extra: true, extraPart: 'M' as const }], // sexta 08:30–22:30
+    }
+    const p = premiumHours(data, 2026, 11)
+    expect(p.extra.dayWeekday).toEqual({ first: 1, next: 6 }) // 08:30–15:30
+    expect(p.extra.nightWeekday).toEqual({ first: 0, next: 0 })
+    expect(p.weekdayNight).toBe(2.5) // 20:00–22:30 da tarde normal
+  })
+
+  it('extra só na tarde de um MT2: a 1.ª hora conta a partir das 15:30', () => {
+    const data = { ...emptyData(), shiftDays: [{ date: '2026-12-11', code: 'MT2', extra: true, extraPart: 'T' as const }] }
+    const p = premiumHours(data, 2026, 11)
+    expect(p.extra.dayWeekday).toEqual({ first: 1, next: 3.5 }) // 15:30–20:00
+    expect(p.extra.nightWeekday).toEqual({ first: 0, next: 2.5 }) // 20:00–22:30
+    expect(p.weekdayNight).toBe(0)
+  })
+
+  it('extraPart num turno curto (M) é ignorado: conta o turno todo', () => {
+    const data = { ...emptyData(), shiftDays: [{ date: '2026-12-22', code: 'M', extra: true, extraPart: 'T' as const }] }
+    expect(premiumHours(data, 2026, 11).extra.dayWeekday).toEqual({ first: 1, next: 6 })
+  })
+
   it('turnos extra contam como suplementar (1.ª hora e seguintes), fora das rubricas TN', () => {
     const data = {
       ...emptyData(),

@@ -21,7 +21,7 @@ export async function exportEverything(): Promise<Record<string, unknown>> {
   const [profile, events, shift_days, shift_types, tasks, payslips, suggestions, reminders, devices, google, audit_log, backups] = await Promise.all([
     rows(c.from('profiles').select('*').maybeSingle()),
     rows(c.from('events').select('*').is('deleted_at', null)),
-    rows(c.from('shift_days').select('day, code, extra, updated_at').is('deleted_at', null).order('day')),
+    rows(c.from('shift_days').select('day, code, extra, extra_part, updated_at').is('deleted_at', null).order('day')),
     rows(c.from('shift_types').select('*').order('sort_order')),
     rows(c.from('tasks').select('*')),
     rows(c.from('payslips').select('year, month, data')),
@@ -45,7 +45,7 @@ export function agendaCsv(data: AppData): string {
   const lines: unknown[][] = [['tipo', 'data', 'início', 'fim', 'título', 'categoria/código', 'local', 'notas', 'repetição', 'estado']]
   for (const d of [...data.shiftDays].sort((a, b) => a.date.localeCompare(b.date))) {
     const t = data.shiftTypes.find((x) => x.code === d.code)
-    lines.push(['turno', d.date, t?.start ?? '', t?.end ?? '', t?.label ?? d.code, d.code, '', d.extra ? 'extra' : '', '', ''])
+    lines.push(['turno', d.date, t?.start ?? '', t?.end ?? '', t?.label ?? d.code, d.code, '', d.extra ? (d.extraPart === 'M' ? 'extra (manhã)' : d.extraPart === 'T' ? 'extra (tarde)' : 'extra') : '', '', ''])
   }
   for (const e of [...data.events].sort((a, b) => a.start.localeCompare(b.start))) {
     lines.push(['compromisso', e.start.slice(0, 10), e.allDay ? '' : e.start.slice(11, 16), e.allDay ? '' : e.end.slice(11, 16), e.title, e.category, e.location, e.notes, e.rrule, ''])

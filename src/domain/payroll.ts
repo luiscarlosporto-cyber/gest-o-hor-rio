@@ -1,6 +1,6 @@
 import { addDays, parseLocal, toDateKey } from './dates'
 import { findType, shiftTimes } from './shifts'
-import type { AppData, DateKey, PaySettings } from './types'
+import type { AppData, DateKey, PaySettings, ShiftDay, ShiftType } from './types'
 
 /**
  * Horas com acréscimo, com as mesmas rubricas do talão de vencimento (pessoal hospitalar, DL 62/79):
@@ -127,6 +127,29 @@ export function holidays(year: number, municipal: string[] = ['11-11']): Set<Dat
 
 const STEP = 15 // minutos
 
+/** Hora (HH:MM) que separa a manhã da tarde num turno longo: o fim do turno M (15:30 por omissão). */
+export const morningEnd = (types: ShiftType[]) => findType(types, 'M')?.end ?? '15:30'
+
+/** O turno é longo o bastante para ter manhã e tarde (ex.: MT2), e por isso permite extra só numa parte. */
+export function splitsMorningAfternoon(types: ShiftType[], date: DateKey, type: ShiftType | undefined): boolean {
+  if (!type?.work || !type.start || !type.end) return false
+  const { start, end } = shiftTimes(date, type)
+  const [h, m] = morningEnd(types).split(':').map(Number)
+  const cut = new Date(start)
+  cut.setHours(h, m, 0, 0)
+  return cut > start && cut < end
+}
+
+/** Parte do turno que é extra, em milissegundos [from, to). Sem extraPart é o turno todo. */
+function extraWindow(data: AppData, key: DateKey, day: ShiftDay, start: Date, end: Date) {
+  const all = { from: start.getTime(), to: end.getTime() }
+  if (!day.extraPart || !splitsMorningAfternoon(data.shiftTypes, key, findType(data.shiftTypes, day.code))) return all
+  const [h, m] = morningEnd(data.shiftTypes).split(':').map(Number)
+  const cut = new Date(start)
+  cut.setHours(h, m, 0, 0)
+  return day.extraPart === 'M' ? { from: all.from, to: cut.getTime() } : { from: cut.getTime(), to: all.to }
+}
+
 export function premiumHours(data: AppData, year: number, month: number, opts: { municipal?: string[] } = { municipal: data.pay?.municipalHolidays }): PremiumHours {
   const hol = new Set([...holidays(year - 1, opts.municipal), ...holidays(year, opts.municipal), ...holidays(year + 1, opts.municipal)])
   const from = new Date(year, month, 1)
@@ -153,6 +176,7 @@ export function premiumHours(data: AppData, year: number, month: number, opts: {
     if (!type?.work || !type.start || !type.end) continue
     // Para os acréscimos conta a presença toda (ex.: N 22h–09h), como no talão.
     const { start, end } = shiftTimes(key, type)
+    const win = day.extra ? extraWindow(data, key, day, start, end) : undefined
     for (let t = start.getTime(); t < end.getTime(); t += STEP * 60_000) {
       const at = new Date(t)
       const h = at.getHours() + at.getMinutes() / 60
@@ -163,10 +187,10 @@ export function premiumHours(data: AppData, year: number, month: number, opts: {
       const special = dow === 0 || hol.has(dayKey) || (dow === 6 && h >= 13)
       const hours = STEP / 60
       out.total += hours
-      if (day.extra) {
+      if (win && t >= win.from && t < win.to) {
         // Suplementar: já inclui o acréscimo noturno/fim de semana, não entra nas rubricas TN.
         const band: ExtraBand = night ? (special ? 'nightRest' : 'nightWeekday') : special ? 'dayRest' : 'dayWeekday'
-        out.extra[band][t - start.getTime() < 60 * 60_000 ? 'first' : 'next'] += hours
+        out.extra[band][t - win.from < 60 * 60_000 ? 'first' : 'next'] += hours
         continue
       }
       if (night && special) out.weekendNight += hours

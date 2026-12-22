@@ -7,6 +7,7 @@ import { ShiftSwap } from './ShiftSwap'
 import { PeopleCard } from './PeopleCard'
 import { RosterPdfsCard } from './RosterPdfsCard'
 import { SisqualImport } from './SisqualImport'
+import { splitsMorningAfternoon } from '../domain/payroll'
 
 interface Props {
   data: AppData
@@ -26,7 +27,7 @@ export function ShiftsPage({ data, cursor, setCursor, update }: Props) {
   const [swapping, setSwapping] = useState(false)
 
   const byDate = useMemo(() => new Map(data.shiftDays.map((d) => [d.date, d.code])), [data.shiftDays])
-  const extras = useMemo(() => new Set(data.shiftDays.filter((d) => d.extra).map((d) => d.date)), [data.shiftDays])
+  const extraDays = useMemo(() => new Map(data.shiftDays.filter((d) => d.extra).map((d) => [d.date, d])), [data.shiftDays])
   const summary = useMemo(() => summarizeMonth(data.shiftDays, data.shiftTypes, year, month), [data, year, month])
   const grid = monthGrid(cursor)
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}-`
@@ -34,9 +35,24 @@ export function ShiftsPage({ data, cursor, setCursor, update }: Props) {
   const errorDates = new Set(errors.map((e) => e.date))
 
   const setDay = (date: string, code: string) =>
-    update((d) => ({ ...d, shiftDays: mergeShiftDays(d.shiftDays, [extras.has(date) ? { date, code, extra: true } : { date, code }]) }))
-  const toggleExtra = (date: string) =>
-    update((d) => ({ ...d, shiftDays: d.shiftDays.map((s) => (s.date !== date ? s : s.extra ? { date: s.date, code: s.code } : { ...s, extra: true })) }))
+    update((d) => {
+      const prev = extraDays.get(date)
+      const keepPart = prev?.extraPart && splitsMorningAfternoon(d.shiftTypes, date, findType(d.shiftTypes, code)) ? { extraPart: prev.extraPart } : {}
+      return { ...d, shiftDays: mergeShiftDays(d.shiftDays, [prev ? { date, code, extra: true, ...keepPart } : { date, code }]) }
+    })
+  /** Botão Extra: não → turno todo → só a manhã → só a tarde → não (as partes só nos turnos longos, ex.: MT2). */
+  const cycleExtra = (date: string, split: boolean) =>
+    update((d) => ({
+      ...d,
+      shiftDays: d.shiftDays.map((s) => {
+        if (s.date !== date) return s
+        const base = { date: s.date, code: s.code }
+        if (!s.extra) return { ...base, extra: true }
+        if (split && !s.extraPart) return { ...base, extra: true, extraPart: 'M' as const }
+        if (split && s.extraPart === 'M') return { ...base, extra: true, extraPart: 'T' as const }
+        return base
+      }),
+    }))
 
   const doPreview = () => setPreview(parseRosterLine(paste, year, month, data.shiftTypes, { skipFirst: skipFirst ? 1 : 0 }))
 
@@ -208,20 +224,30 @@ export function ShiftsPage({ data, cursor, setCursor, update }: Props) {
                   ))}
                   {code && !type && <option value={code}>{code}</option>}
                 </select>
-                {type?.work && (
-                  <button
-                    type="button"
-                    className={`shift-extra${extras.has(key) ? ' is-on' : ''}`}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      toggleExtra(key)
-                    }}
-                    aria-pressed={extras.has(key)}
-                    title="Turno extra (trabalho suplementar)"
-                  >
-                    Extra
-                  </button>
-                )}
+                {type?.work &&
+                  (() => {
+                    const ex = extraDays.get(key)
+                    const split = splitsMorningAfternoon(data.shiftTypes, key, type)
+                    const part = ex?.extraPart && split ? ex.extraPart : undefined
+                    return (
+                      <button
+                        type="button"
+                        className={`shift-extra${ex ? ' is-on' : ''}`}
+                        onClick={(e) => {
+                          e.preventDefault()
+                          cycleExtra(key, split)
+                        }}
+                        aria-pressed={Boolean(ex)}
+                        title={
+                          split
+                            ? 'Extra (trabalho suplementar): toque para o turno todo, só a manhã ou só a tarde'
+                            : 'Turno extra (trabalho suplementar)'
+                        }
+                      >
+                        {part === 'M' ? 'Extra M' : part === 'T' ? 'Extra T' : 'Extra'}
+                      </button>
+                    )
+                  })()}
               </label>
             )
           })}
