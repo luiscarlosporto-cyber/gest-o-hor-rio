@@ -87,7 +87,7 @@ describe('SupabaseStore', () => {
     calls.length = 0
     await store.save({ ...data, shiftDays: [{ date: '2026-11-24', code: 'N', extra: true }], pay: { category: 'Enfermeiro', level: 34, weeklyHours: 35, municipalHolidays: ['11-11'] } })
     expect(calls.map((c) => `${c.table}.${c.op}`)).toEqual(['shift_days.update', 'profiles.update'])
-    expect(calls[0].payload).toEqual({ extra: true })
+    expect(calls[0].payload).toEqual({ extra: true, extra_part: null })
     expect(calls[1].payload).toMatchObject({ pay_settings: { level: 34 } })
   })
 })

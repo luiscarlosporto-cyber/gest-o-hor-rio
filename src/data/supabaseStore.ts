@@ -3,7 +3,7 @@ import { DEFAULT_SHIFT_TYPES } from '../domain/shifts'
 import type { Task } from '../domain/tasks'
 import type { Payslip } from '../domain/payslip'
 import type { ReminderSettings } from '../domain/reminders'
-import type { AppData, CalendarEvent, PaySettings, Person, ShiftDay, ShiftType } from '../domain/types'
+import type { AppData, CalendarEvent, PaySettings, Person, ExtraPart, ShiftDay, ShiftType } from '../domain/types'
 import type { DataStore } from './store'
 
 interface EventRow {
@@ -130,7 +130,7 @@ export function eventToRow(e: CalendarEvent, userId: string): EventRow {
 const eventKey = (e: CalendarEvent) =>
   JSON.stringify([e.title, e.start, e.end, e.allDay, e.category, e.location, e.notes, e.rrule, e.exdates, e.recurringEventId, e.originalDate, e.transparent])
 
-type ShiftDayRow = { day: string; code: string; extra?: boolean }
+type ShiftDayRow = { day: string; code: string; extra?: boolean; extra_part?: ExtraPart | null }
 type ProfileRow = { pay_settings?: PaySettings | null; reminder_settings?: ReminderSettings | null; people?: Person[] | null }
 type PayslipRow = { year: number; month: number; data: Payslip }
 
@@ -159,7 +159,9 @@ export function rowsToAppData(r: DataRows): AppData {
   return {
     version: 1,
     events: (r.events ?? []).filter((e) => !e.deleted_at).map(rowToEvent),
-    shiftDays: (r.shift_days ?? []).map<ShiftDay>((d) => (d.extra ? { date: d.day, code: d.code, extra: true } : { date: d.day, code: d.code })),
+    shiftDays: (r.shift_days ?? []).map<ShiftDay>((d) =>
+      d.extra ? { date: d.day, code: d.code, extra: true, ...(d.extra_part ? { extraPart: d.extra_part } : {}) } : { date: d.day, code: d.code },
+    ),
     shiftTypes: types.length ? types : DEFAULT_SHIFT_TYPES,
     tasks: (r.tasks ?? []).map(rowToTask),
     pay: r.profile?.pay_settings ?? undefined,
@@ -190,7 +192,7 @@ export class SupabaseStore implements DataStore {
   async load(): Promise<AppData> {
     const [ev, sd, st, tk, pr, ps] = await Promise.all([
       this.db.from('events').select('*').is('deleted_at', null),
-      this.db.from('shift_days').select('day, code, extra').is('deleted_at', null),
+      this.db.from('shift_days').select('day, code, extra, extra_part').is('deleted_at', null),
       this.db.from('shift_types').select('*').order('sort_order'),
       this.db.from('tasks').select('*'),
       this.db.from('profiles').select('pay_settings, reminder_settings, people').eq('id', this.userId).maybeSingle(),
@@ -233,21 +235,21 @@ export class SupabaseStore implements DataStore {
     if (removed.length) await check(this.db.from('events').update({ deleted_at: now, dirty: true }).in('id', removed))
 
     // Turnos
-    const sig = (d: ShiftDay) => `${d.code}${d.extra ? '+' : ''}`
+    const sig = (d: ShiftDay) => `${d.code}${d.extra ? `+${d.extraPart ?? ''}` : ''}`
     const prevSd = new Map(prev.shiftDays.map((d) => [d.date, sig(d)]))
     const nextSd = new Map(next.shiftDays.map((d) => [d.date, sig(d)]))
-    const prevCode = (date: string) => prevSd.get(date)?.replace(/\+$/, '')
+    const prevCode = (date: string) => prevSd.get(date)?.replace(/\+[MT]?$/, '')
     const touched = next.shiftDays.filter((d) => prevSd.get(d.date) !== sig(d))
     // Mudou o código: vai para o Google. Só mudou a marca de extra: fica na app.
     const sdChanged = touched
       .filter((d) => prevCode(d.date) !== d.code)
-      .map((d) => ({ user_id: uid, day: d.date, code: d.code, extra: Boolean(d.extra), dirty: true, deleted_at: null }))
+      .map((d) => ({ user_id: uid, day: d.date, code: d.code, extra: Boolean(d.extra), extra_part: d.extra ? (d.extraPart ?? null) : null, dirty: true, deleted_at: null }))
     const extraOnly = touched.filter((d) => prevCode(d.date) === d.code)
     const sdRemoved = prev.shiftDays.filter((d) => !nextSd.has(d.date)).map((d) => d.date)
     if (sdChanged.length) await check(this.db.from('shift_days').upsert(sdChanged))
-    for (const on of [true, false]) {
-      const days = extraOnly.filter((d) => Boolean(d.extra) === on).map((d) => d.date)
-      if (days.length) await check(this.db.from('shift_days').update({ extra: on }).eq('user_id', uid).in('day', days))
+    for (const [on, part] of [[true, null], [true, 'M'], [true, 'T'], [false, null]] as const) {
+      const days = extraOnly.filter((d) => Boolean(d.extra) === on && (on ? (d.extraPart ?? null) === part : true)).map((d) => d.date)
+      if (days.length) await check(this.db.from('shift_days').update({ extra: on, extra_part: part }).eq('user_id', uid).in('day', days))
     }
     if (sdRemoved.length) await check(this.db.from('shift_days').update({ deleted_at: now, dirty: true }).eq('user_id', uid).in('day', sdRemoved))
 

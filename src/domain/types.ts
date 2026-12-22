@@ -66,7 +66,14 @@ export interface ShiftDay {
   code: string
   /** Turno extra (trabalho suplementar, a verde no horário SISQUAL). */
   extra?: boolean
+  /**
+   * Só parte do turno é extra: 'M' = a manhã (até ao fim do turno M, 15:30), 'T' = a tarde (a partir daí).
+   * Vazio = o turno todo. Ex.: MT2 com a manhã extra e a tarde normal.
+   */
+  extraPart?: ExtraPart
 }
+
+export type ExtraPart = 'M' | 'T'
 
 /** Uma ocorrência concreta, pronta a mostrar e a comparar. */
 export interface Occurrence {

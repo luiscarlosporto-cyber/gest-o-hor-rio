@@ -110,6 +110,8 @@ export interface ReportDay {
   nightExit: boolean
   /** Turno extra (suplementar). */
   extra: boolean
+  /** Só parte do turno é extra ('M' manhã, 'T' tarde). */
+  extraPart?: 'M' | 'T'
   weekend: boolean
   events: number
 }
@@ -188,6 +190,7 @@ export function monthReport(data: AppData, year: number, month: number): MonthRe
       night,
       nightExit,
       extra: Boolean(sd?.extra),
+      ...(sd?.extra && sd.extraPart ? { extraPart: sd.extraPart } : {}),
       weekend,
       events: events.filter((o) => toDateKey(o.start) === key).length,
     })
