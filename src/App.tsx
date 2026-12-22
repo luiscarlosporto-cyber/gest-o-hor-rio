@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { LocalStore, type DataStore } from './data/store'
 import { isNative, signInWithGoogle, supabase } from './data/supabase'
 import { useAppData } from './state/useAppData'
-import { useCloud } from './state/useCloud'
+import { needsReconnect, useCloud } from './state/useCloud'
 import type { View } from './ui/CalendarPage'
 import type { Theme } from './ui/SettingsPage'
 import { IconAssistant, IconCalendar, IconHome, IconMore, IconReport, IconRetro, IconSearch, IconSettings, IconShifts, IconTasks } from './ui/icons'
@@ -244,6 +244,14 @@ export default function App({ store: injected }: { store?: DataStore }) {
         {(error || signInError) && (
           <div className="error banner" role="alert">
             {error ?? signInError}
+          </div>
+        )}
+        {page !== 'settings' && cloud.sync !== 'syncing' && needsReconnect(cloud.google) && (
+          <div className="update banner" role="status">
+            <span>O Google Calendar deixou de sincronizar.</span>
+            <button className="btn btn-sm btn-primary" onClick={() => cloud.reconnectGoogle().catch((e) => setSignInError(String(e)))}>
+              Voltar a ligar
+            </button>
           </div>
         )}
         <Suspense fallback={<div className="page-loading" aria-busy="true" />}>

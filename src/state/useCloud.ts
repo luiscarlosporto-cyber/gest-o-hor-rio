@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LocalStore, type DataStore } from '../data/store'
-import { callGoogle, supabase, type SyncResult } from '../data/supabase'
+import { callGoogle, signInWithGoogle, supabase, type SyncResult } from '../data/supabase'
 import { SupabaseStore } from '../data/supabaseStore'
 
 export interface GoogleStatus {
@@ -11,6 +11,12 @@ export interface GoogleStatus {
   gmail_enabled?: boolean
   gmail_scanned_at?: string | null
 }
+
+/** O Google recusou a autorização guardada (GoogleAuthError no servidor): só um novo login resolve. */
+export const needsReconnect = (g: GoogleStatus | null) => /Volta a ligar a conta|Conta Google não ligada/.test(g?.last_error ?? '')
+
+/** Último login cujo token já foi entregue ao servidor. */
+const CONNECTED_KEY = 'gh-google-connected'
 
 export type SyncState = 'idle' | 'syncing' | 'error'
 
@@ -25,6 +31,7 @@ export function useCloud(injected?: DataStore) {
   const [sync, setSync] = useState<SyncState>('idle')
   const [syncMessage, setSyncMessage] = useState<string | null>(null)
   const onSynced = useRef<() => void>(() => {})
+  const finishRef = useRef<(r: SyncResult) => void>(() => {})
 
   useEffect(() => {
     if (!supabase || injected) return
@@ -35,15 +42,20 @@ export function useCloud(injected?: DataStore) {
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s)
       // O refresh token do Google só aparece logo a seguir ao login: guardá-lo no servidor.
-      if (event === 'SIGNED_IN' && s?.provider_refresh_token) {
+      // SIGNED_IN repete-se sempre que a janela volta a ficar visível: enviar o token só uma vez por login,
+      // senão um aparelho com um login antigo substituía a autorização mais recente.
+      const login = s?.user.last_sign_in_at ?? ''
+      if (event === 'SIGNED_IN' && s?.provider_refresh_token && localStorage.getItem(CONNECTED_KEY) !== login) {
         const token = s.provider_refresh_token
         setSync('syncing')
         setSyncMessage('A ligar ao Google Calendar…')
-        callGoogle('connect', { refresh_token: token }).then((r) => finish(r))
+        callGoogle('connect', { refresh_token: token }).then((r) => {
+          if (!r.error) localStorage.setItem(CONNECTED_KEY, login)
+          finishRef.current(r)
+        })
       }
     })
     return () => sub.subscription.unsubscribe()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [injected])
 
   const userId = session?.user.id
@@ -79,6 +91,11 @@ export function useCloud(injected?: DataStore) {
     [refreshStatus],
   )
 
+  // A subscrição do login é feita uma só vez: a referência garante que usa a sessão atual e não a de antes do login.
+  useEffect(() => {
+    finishRef.current = finish
+  }, [finish])
+
   const syncNow = useCallback(async () => {
     if (!supabase || !userId) return
     setSync('syncing')
@@ -92,6 +109,9 @@ export function useCloud(injected?: DataStore) {
     refreshStatus()
     return r
   }, [userId, refreshStatus])
+
+  /** Novo login no Google, mantendo o acesso ao Gmail se já estava dado. */
+  const reconnectGoogle = useCallback(() => signInWithGoogle({ gmail: Boolean(google?.gmail_enabled) }), [google?.gmail_enabled])
 
   const disconnectGoogle = useCallback(async () => {
     await callGoogle('disconnect')
@@ -107,5 +127,5 @@ export function useCloud(injected?: DataStore) {
     refreshStatus()
   }, [refreshStatus])
 
-  return { ready, session, store, google, sync, syncMessage, syncNow, scanGmail, disconnectGoogle, signOut, onSynced, refreshStatus }
+  return { ready, session, store, google, sync, syncMessage, syncNow, scanGmail, reconnectGoogle, disconnectGoogle, signOut, onSynced, refreshStatus }
 }
